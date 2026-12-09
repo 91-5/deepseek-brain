@@ -1,0 +1,167 @@
+{
+  "id": "DSB-20261209-013",
+  "card_id": "DSB-20261209-013",
+  "card": "deepseek-brain",
+  "card_path": "D:\\15812\\Documents\\deepseek-brain\\.tasks\\DSB-20261209-013.md",
+  "card_hash": "A5E13BF1",
+  "artifact": "D:\\15812\\Documents\\deepseek-brain\\",
+  "scope": "card DSB-20261209-013 + git diff f4d20a4..a9994d4 (32 files, +2168/-216, reviewed commit a9994d4); read-only review, no repository file was modified",
+  "round": 1,
+  "verdict": "PASS",
+  "blockers": 0,
+  "conditions": 0,
+  "advisories": 8,
+  "independent": true,
+  "verifier": "minimax-code",
+  "card_level": "non-P0",
+  "emergency_substitute": true,
+  "substitute_reason": "AgnesCode 通道不可用，sir 2026-12-09 授权 §4.5 单点降级预案改派 MiniMax Code 代审；本 verdict 用于放行合并，AgnesCode 恢复后仍须补审（pending，非豁免）",
+  "residual_status": "AgnesCode 补审 pending（非免审）。本 verdict 是当前唯一终局放行依据，补审后如有异议以补审 verdict 为准或双 verdict 并记。",
+  "cross_check": "非 P0 且评审员与作者异模型 → §5.6 ② 异模型 cross-check 非强制，无需豁免形态",
+  "model_provenance": {
+    "reviewer_model": "MiniMax Code / MiniMax-M3.1-Flash (MiniMax Code desktop runtime)",
+    "author_model": "qoder-GLM-5.3-Flash (OpenCode implementation body)",
+    "same_source": false,
+    "reviewed_at": "2026-12-09T22:47:00+08:00"
+  },
+  "dispatch_ref": {
+    "path": "D:\\15812\\mo brain\\review\\minimax\\DSB-REVIEW-REQUEST-MINIMAX-20261209-001.md",
+    "hash": "1A763C30",
+    "hash_algorithm": "md5-prefix-8 (sidecar convention; recomputed and matched)",
+    "sidecar": "D:\\15812\\mo brain\\review\\minimax\\dispatch.jsonl (state=open, emergency_substitute=true, waiver_by=sir)",
+    "request_hash_verified": true
+  },
+  "started_at": "2026-12-09T22:31:00+08:00",
+  "finished_at": "2026-12-09T22:47:00+08:00",
+  "acceptance_items_status": {
+    "A1_build": "PASS_EQUIVALENT（未在仓库内跑 npm run build——派发单明令避免刷新 dist mtime；以 npx tsc -p tsconfig.json --outDir <仓库外临时目录> 复现同一条 build 脚本，exit 0，产物 50 文件）",
+    "A2_typecheck": "PASS（复跑 npx tsc -p tsconfig.json --noEmit → exit 0；npx tsc -p tsconfig.test.json --noEmit → exit 0）",
+    "A3_tests": "PASS（复跑 npx vitest run → 26 files passed + 1 skipped，244 passed / 0 failed / 1 skipped (245)，与卡面逐位一致）",
+    "A4_fourbrain_e2e": "PASS（真站真答复，四站各用全新实例：deepseek http=200 1.0s 答含 391；grok http=200 21.5s 391；chatgpt http=200 16.0s 391；doubao http=200 14.1s 391；四端口 /health 200 且 /v1/models 按站回显 deepseek-web-brain / grok-web-brain / gpt-web-brain / doubao-web-brain）",
+    "A5_deepseek_zero_regression": "PASS（git diff f4d20a4..a9994d4 -- src/transports/deepseek-web.ts src/transports/login-state.ts src/transports/tail.ts selectors.json 输出为空；src/transports/ 全量 diff 仅新增 dom-web.ts）",
+    "A6_dist_exact": "PASS（仓库外临时构建与入库 dist 逐文件 SHA256 比对 mismatch=0，文件名集合同为 50 且无单边文件，git diff --no-index 无输出；未触碰仓库 dist mtime）",
+    "A7_gate": "PASS_PRECHECKED（评审在仓库外临时目录模拟 canonical 副本落位后跑 python tools/gate.py --verdict-dir <临时目录> --artifact-map artifacts.json（按 artifacts.json 的 _gate_habit 不带 --require）→ GATE: PASS (10 checked)，exit 0。当前仓库现状（canonical 副本尚未落位）为 GATE: FAIL (15 violations across 9 checked)，15 条全部是本卡改动 http.ts / planner.ts / README.md / CHANGELOG.md / package.json / artifacts.json / start-shim.cmd 导致旧卡 verdict 变陈旧，canonical 落位后全部转为 SUPERSEDED 且不阻塞）"
+  },
+  "behavior_claims_checked": [
+    {
+      "id": "N1",
+      "claim": "零工具会话不再注入 fence-json 协议提示、直接返回模型文本",
+      "result": "CONFIRMED",
+      "basis": "src/core/planner.ts:79 (buildSystemPrompt 仅在 tools.length>0 时注入) + :172-175 (零工具路径在流结束后直接 return，不做 FENCE_OPEN 判定、不进 FIX_HINT 重试)"
+    },
+    {
+      "id": "N2",
+      "claim": "解析不出合法工具调用的围栏先剥离 stripUnresolvedFences，剥完无剩余围栏直接返回，不再 FIX_HINT 重试、不再抛 FormatGiveUpError；代价如实披露",
+      "result": "CONFIRMED_WITH_LIMIT",
+      "basis": "src/core/planner.ts:192-196 + :207-232；剥离正则与 src/core/protocol/parser.ts:7 FENCE_RE 逐字一致，JSON 提取与 parser.ts:10-32 tryParseLoose 同口径；限制见 AD3（未闭合围栏仍走旧重试路径，仍可能 502）"
+    },
+    {
+      "id": "N3",
+      "claim": "config 默认超时 240s/300s → 600s/600s",
+      "result": "CONFIRMED",
+      "basis": "src/config.ts:25-26 timeoutMs/thinkingTimeoutMs = 600000/600000；启动器实际注入口径见 AD7"
+    },
+    {
+      "id": "N4",
+      "claim": "cli 端口优先级 --port flag > PORT env > 站点默认",
+      "result": "CONFIRMED",
+      "basis": "src/cli.ts applyFlags(): if (o.port !== undefined) config.port = o.port; else if (env.PORT === undefined) config.port = site.port —— 三腿各归其位"
+    },
+    {
+      "id": "N5",
+      "claim": "ui_changed 不再立即退出，改一次性诊断日志 + 继续轮询 + 30 分钟超时兜底",
+      "result": "CONFIRMED",
+      "basis": "src/cli.ts waitForLogin() ui_changed 分支改为一次性日志后 continue 轮询，循环上界 LOGIN_TIMEOUT_MS = 30 分钟；运维体感回退见 AD4"
+    }
+  ],
+  "advisory_list": [
+    {
+      "id": "AD1",
+      "severity": "medium",
+      "location": "src/sites.ts:124-158 (doubao 条目)",
+      "title": "豆包条目三处选择器/URL 改动卡内未披露且与「仅容器 testid 变」冲突：chatUrl '/chat/'→'/'；stopSelector 改为 [data-testid=\"chat_input_send_button_running\"]（作者注释自承未实测）；assistantSelector 去掉 receive_message 边界（webchat 原版注释明确警告 message_text_content 用户消息也命中）。实测全新实例 14.1s 答出 391，当前可用；建议补披露并对 running 态 testid 做一次活体确认。"
+    },
+    {
+      "id": "AD2",
+      "severity": "medium",
+      "location": "src/transports/dom-web.ts（puppeteer launch 未设 protocolTimeout）+ :377-407 轮询段",
+      "title": "dom-web 路径对长期闲置的 Chrome 实例无防护：首轮用 19:31-19:39 遗留实例时 chatgpt 180.1s 后 502（Runtime.callFunctionOn timed out，puppeteer 默认 protocolTimeout 打满），grok 同批实例从 21.5s 退化到 198.8s；全新实例下 chatgpt 16.0s / grok 21.5s / doubao 14.1s 全部正常。属被并入代码的固有属性（dom-web.ts 与 webchat-brain v0.1.0 字节一致），非本卡引入，但并入后成为 dp 运维面。建议显式设 protocolTimeout + 页面活性探测 + 错误文案映射。"
+    },
+    {
+      "id": "AD3",
+      "severity": "low",
+      "location": "src/core/planner.ts:209 / :192-197",
+      "title": "N2 的剥离只认闭合围栏（正则要求 ```tool_call + 换行 + 闭合 ```）；未闭合围栏不被剥离 → 仍进 FIX_HINT 重试 → 耗尽后仍抛 FormatGiveUpError → 502。卡面措辞「剥完无剩余围栏直接返回」已含限定，建议明写。"
+    },
+    {
+      "id": "AD4",
+      "severity": "low",
+      "location": "src/cli.ts waitForLogin() ui_changed 分支",
+      "title": "deepseek 的 ui_changed 由秒退改为最多等 30 分钟：真·选择器失效时运维体感从立即报错退化为挂 30 分钟。卡面已披露该变化；建议 deepseek 单独保留快速失败或缩短等待上界。"
+    },
+    {
+      "id": "AD5",
+      "severity": "low",
+      "location": "scripts/start-shim.cmd:32-45 + :63-73",
+      "title": "启动器沿用继承来的 PORT：若环境已有 PORT=8790，start-shim.cmd grok 会用 8790，幂等守卫探测到 8790 已监听 → 打印 already running 并 exit 0，grok 静默未启动（反向同理）。站点默认端口应优先于继承的 PORT，或冲突时告警。"
+    },
+    {
+      "id": "AD6",
+      "severity": "low",
+      "location": ".tasks/DSB-20261209-013.md; scripts/start-shim.cmd:47-49; README.md:155; CHANGELOG.md",
+      "title": "文档精度：卡面写 dom-web.ts「415 行」实为 453 行（非空 441）；卡面写 start-shim.cmd 的 TIMEOUT_MS/THINKING_TIMEOUT_MS 注入「保留」，实为基线 f4d20a4 无 1b 段、本卡新增；README.md:155 仍写 /v1/models「固定返回一个模型：deepseek-web-brain」（已按站回显）；CHANGELOG 未提 AD1 的豆包三处改动。"
+    },
+    {
+      "id": "AD7",
+      "severity": "low",
+      "location": "src/config.ts:25-26 vs scripts/start-shim.cmd:48-49",
+      "title": "实际生效超时口径：config 默认 600s/600s，但启动器注入 TIMEOUT_MS=480000、THINKING_TIMEOUT_MS=600000 —— 默认 thinking=true 走 600s（与声明一致），非 thinking 路径实际为 8 分钟。建议卡面把「600s/600s」标明为 config 默认值并注明启动器注入值。"
+    },
+    {
+      "id": "AD8",
+      "severity": "info",
+      "location": "工作区未跟踪文件 scripts/watchdog.cmd, scripts/watchdog.ps1",
+      "title": "两文件未被本卡 commit 收录，也不在 artifacts.json 的 DSB-20261209-013 映射内；卡面提到 dp watchdog/HKCU Run 裸调用兼容，评审按只读边界未触碰。建议明确归属（后续卡或补入 owned files 与映射）。"
+    }
+  ],
+  "not_verified": [
+    "仓库内 npm run build 未复跑（派发单明令避免，会刷新 dist mtime 破坏 freshness 链）；A1/A6 由仓库外等价构建 + 逐文件哈希比对替代验证",
+    "python tools/gate.py 未复跑（A7，由编排方在 canonical verdict 落盘后执行）",
+    "浏览器端到端的**多轮**对话与进程重启 resume 路径未由评审复跑（沿用 webchat-brain OC-20261207-003 R2 的结论：dom-web.ts 字节一致，其 B1/B2 结论在该轮已闭合）",
+    "多模态（图片）链路仍无端到端证据：dom-web.ts uploadImages 沿用 webchat 原版，本卡未新增也未修复（继承自 OC-20261207-003 N9）",
+    "AgnesCode 补审 pending（非豁免）"
+  ],
+  "evidence": [
+    "command: npx tsc -p tsconfig.json --noEmit → exit 0（A2，评审复跑）",
+    "command: npx tsc -p tsconfig.test.json --noEmit → exit 0（A2，评审复跑）",
+    "command: npx vitest run → 26 files passed + 1 skipped；244 passed / 0 failed / 1 skipped (245)（A3，与卡面 244/0/1 逐位一致）",
+    "command: npx tsc -p tsconfig.json --outDir <仓库外临时目录> → exit 0，产物 50 文件；与入库 dist 逐文件 SHA256 比对 mismatch=0，文件名集合同为 50 无单边文件，git diff --no-index 无输出（A1/A6 等价验证，未触碰仓库 dist mtime）",
+    "command: git diff f4d20a4..a9994d4 -- src/transports/deepseek-web.ts src/transports/login-state.ts src/transports/tail.ts selectors.json → 空输出（A5 deepseek 路径零回归）",
+    "command: git diff --stat f4d20a4..a9994d4 -- src/transports/ → 仅 dom-web.ts 新增 479 行，其余 transport 文件零改动（A5）",
+    "command: Get-FileHash src\\transports\\dom-web.ts = 719107F62DBD3B3BCE3ACAABA27866221E0A7B8357F26822758735123BD900C2，与 D:\\15812\\Documents\\webchat-brain\\src\\transports\\dom-web.ts 同一哈希，且与本评审员 OC-20261207-003 R2 verdict 记录的 dom-web.ts=719107F6 一致 → 并入的是已评审过的同一份产物",
+    "command: git diff --no-index webchat-brain\\src\\sites.ts src\\sites.ts → 逐段比对，差异为注释/transport 字段/deepseek 新条目/getSite 默认站点/grok doneScript 变量改名/豆包 composer 双形态选择器 + 豆包三处未披露改动（AD1）/chatgpt 条目与原版逐字相同",
+    "e2e: node probe-site.mjs 8790 deepseek-web-brain → http=200 time=1.0s model=deepseek-web-brain answer-ok=true content=\"391\"（A4，真实站点真答复）",
+    "e2e: node probe-site.mjs 8792 grok-web-brain → http=200 time=21.5s model=grok-web-brain answer-ok=true content=\"391\"（A4，全新实例）",
+    "e2e: node probe-site.mjs 8793 gpt-web-brain → http=200 time=16.0s model=gpt-web-brain answer-ok=true content=\"391\"（A4，全新实例）",
+    "e2e: node probe-site.mjs 8794 doubao-web-brain → http=200 time=14.1s model=doubao-web-brain answer-ok=true content=\"391\"（A4，全新实例）",
+    "e2e_contrast: 首轮用 19:31-19:39 遗留闲置实例 → chatgpt http=502 time=180.1s {\"error\":{\"message\":\"Runtime.callFunctionOn timed out...\"}}，grok http=200 time=198.8s；重启为全新实例后 chatgpt 16.0s / grok 21.5s → 判定为陈旧实例问题而非本卡代码缺陷（AD2）",
+    "e2e: 四端口 /health 全 200（8790 bridge_idle 懒启动，8792/8793/8794 ok loggedIn=true）；四端口 /v1/models 分别回显 deepseek-web-brain / grok-web-brain / gpt-web-brain / doubao-web-brain（A4 按站回显）",
+    "inspection: tmp\\diag-doubao2.json 祖先链自下而上命中 testid=chat_input_input（其下 div.tiptap.ProseMirror）→ 佐证豆包 composer 容器 testid 由 chat-input 改为 chat_input_input；tmp\\diag-doubao3.json 发送键 testid=chat_input_send_button aria=发送 visible=true composerText=ping → 佐证发送键实测未变；tmp\\diag-doubao.json loginMarkers=false → 登录态完好",
+    "inspection: src/core/planner.ts:209 的剥离正则与 src/core/protocol/parser.ts:7 的 FENCE_RE 逐字一致，JSON 提取状态机与 parser.ts:10-32 tryParseLoose 同口径 → 卡面「与 parser 同口径」成立（N2）",
+    "inspection: src/config.ts:25-26 = 600000/600000；src/cli.ts applyFlags() 三腿端口优先级 if (o.port !== undefined) → else if (env.PORT === undefined) → site.port；src/cli.ts waitForLogin() ui_changed 改为一次性日志 + continue 轮询 + 30 分钟上界 → 卡面五条行为变更逐条对上代码",
+    "inspection: src/index.ts createBridgeFor() 以 site.transport 单点分派（deepseek-web → createWebBridge，dom-web → createDomBridge），CLI 的 login 与 serve 两条路径共用；src/server/http.ts setModelIdGetter 注入站点 modelId，src/ 内除该默认值外无残留硬编码 deepseek-web-brain",
+    "inspection: scripts/start-shim.cmd 站点→端口表 8790/8792/8793/8794 与 src/sites.ts 一致；deepseek 日志名保持 shim-<date>.log、三站 shim-<site>-<date>.log；幂等守卫探测 %PORT% → AD5 的静默不启动隐患",
+    "gate_check: python D:\\15812\\Documents\\agent-covenant\\tools\\gate.py --verdict-dir <仓库外临时目录> --artifact-map artifacts.json（不带 --require）→ GATE: PASS (10 checked)，exit 0 —— 模拟 canonical 副本（id=DSB-20261209-013）落位后的仓库全量门禁；同一目录当前未落位 canonical 时为 GATE: FAIL (15 violations across 9 checked)，15 条全部为本卡改动导致的旧卡 verdict 陈旧，落位后全部转为 SUPERSEDED 且不阻塞",
+    "hash_check: MD5(派发单) = 1A763C30630884BE8EEE56CE7387BC23（前 8 位 = sidecar request_hash 1A763C30）、MD5(卡片) = A5E13BF1960E844842EB61DE7A3DC7F0（前 8 位 = sidecar card_hash A5E13BF1）→ 复算一致",
+    "model_provenance: 评审模型 MiniMax Code / MiniMax-M3.1-Flash（MiniMax Code 桌面运行时，模型标识取自本次会话 Environment）；作者模型 qoder-GLM-5.3-Flash（OpenCode 实现体）；same_source=false；§4.5 单点降级代审，AgnesCode 补审 pending",
+    "dispatch_ref: D:\\15812\\mo brain\\review\\minimax\\DSB-REVIEW-REQUEST-MINIMAX-20261209-001.md（md5 前 8 位 1A763C30，已复算一致）；sidecar dispatch.jsonl 第 4 行 state=open、emergency_substitute=true、waiver_by=sir",
+    "started_at: 2026-12-09T22:31:00+08:00（实际启读派发单与卡片的时间）",
+    "boundary: 全程只读，未修改 deepseek-brain 仓库任何文件、未新增/删除仓库文件、未跑 npm run build；唯一环境级动作为停止并重新拉起 chatgpt/grok/doubao 三个站点的 shim 实例（scripts\\start-shim.cmd <site>，同 profile 同 dist 产物）以区分陈旧实例与代码缺陷",
+    "review_ref: D:\\15812\\mo brain\\review\\minimax\\DSB-20261209-013.review.md"
+  ],
+  "verdict_basis": "卡内五条行为变更逐条与代码实际行为对上；A1/A2/A3/A4/A5/A6 全部由评审独立复跑通过（其中 A4 为四脑真实站点真答复，全新实例下四站均 HTTP 200 且答文含 391；A1/A6 以仓库外等价构建 + 逐文件哈希比对完成，未触碰仓库 dist）；deepseek 主力路径对被审 diff 零改动；并入的 dom-web.ts 与 webchat-brain v0.1.0 字节一致（719107F6），即已评审过的同一份产物。识别出的 8 条建议项（AD1-AD8，3 medium / 5 low-info）分别属于披露完整性、新站点选择器健壮性、被并入管道的运行时固有属性与文档精度，均不构成放行阻塞。故判 PASS，blockers=0、conditions=0；建议 AD1 在合并 commit 或紧随的跟进卡中补披露并闭合，AD2 列入 dom-web 管道后续优化。残余状态：AgnesCode 补审 pending（非豁免）。",
+  "review_ref": "D:\\15812\\mo brain\\review\\minimax\\DSB-20261209-013.review.md",
+  "ts": "2026-12-09T14:47:00Z",
+  "canonical_copy_of": "D:\\15812\\mo brain\\review\\verdicts\\DSB-20261209-013.minimax-code.verdict.json",
+  "note": "canonical verdict copy for verdict_gate.ps1/gate.py; original signed review verdict stays in review/verdicts/ permanently (4.4). All disclosure fields preserved verbatim; only id rewritten to base card id (.minimax-code suffix invisible to gate suffix registry, per OC-20261208-001 precedent)."
+}
