@@ -42,24 +42,54 @@ describe('runAgentTurn', () => {
     expect(t.prompts[0]).toContain('```tool_call')
     expect(t.prompts[0]).toContain('读一下 README')
   })
-  it('格式错误自动修正重试一次', async () => {
+  // v0.3.0（N2，自 webchat-brain 并入）：解析不出合法工具调用的围栏块一律剥离，
+  // 剥完没有剩余围栏就**直接返回**，不再 FIX_HINT 重试——重试只会让模型复述
+  // 同样的噪声，最后 format_give_up → 502。真实场景：豆包/Grok 见到协议提示
+  // 会把样例 tool_call 块当模板复述（工具名根本不在目录里）。
+  it('未解析围栏剥离后直接返回，不再 FIX_HINT 重试（N2）', async () => {
     const t = fakeTransport([
       [{ content: '```tool_call\n{"tool":"read_file",坏}\n```' }],
       [{ content: '```tool_call\n{"tool":"read_file","arguments":{}}\n```' }],
     ])
     const r = await runAgentTurn({ messages: baseMsgs, tools: TOOLS, transport: t, config: cfg })
-    expect(t.prompts).toHaveLength(2)
-    expect(t.prompts[1]).toContain('格式不正确')
-    expect(r.toolCall).toMatchObject({ name: 'read_file' })
+    // 只发了一次 prompt：坏围栏被剥离，没有剩余围栏 → 不重试
+    expect(t.prompts).toHaveLength(1)
+    expect(t.prompts[0]).toContain('```tool_call') // 协议提示仍然在（有工具）
+    expect(r.toolCall).toBeUndefined()
+    expect(r.content).not.toContain('```tool_call') // 坏围栏已被剥离
   })
-  it('重试耗尽则抛 FormatGiveUpError', async () => {
+  it('工具名不在目录里的围栏同样剥离（样例噪声场景，N2）', async () => {
+    // 豆包/Grok 复述协议样例：工具名 web_search 根本不在目录里
+    const t = fakeTransport([
+      [{ content: '这是用法示例：\n```tool_call\n{"tool":"web_search","arguments":{"q":"x"}}\n```\n以上仅为示例。' }],
+    ])
+    const r = await runAgentTurn({ messages: baseMsgs, tools: TOOLS, transport: t, config: cfg })
+    expect(t.prompts).toHaveLength(1)
+    expect(r.toolCall).toBeUndefined()
+    expect(r.content).not.toContain('```tool_call')
+    expect(r.content).toContain('以上仅为示例。') // 围栏外的正文保留
+  })
+  it('持续输出坏围栏不再抛 FormatGiveUpError（N2 取代旧重试耗尽路径）', async () => {
     const t = fakeTransport([
       [{ content: '```tool_call\n{"tool":\n```' }],
       [{ content: '```tool_call\n{坏\n```' }],
       [{ content: '```tool_call\n仍然坏\n```' }],
     ])
-    await expect(runAgentTurn({ messages: baseMsgs, tools: TOOLS, transport: t, config: cfg }))
-      .rejects.toThrow(/format_give_up/)
+    const r = await runAgentTurn({ messages: baseMsgs, tools: TOOLS, transport: t, config: cfg })
+    expect(t.prompts).toHaveLength(1) // 剥离后无剩余围栏，永不重试
+    expect(r.toolCall).toBeUndefined()
+  })
+  // v0.3.0（N1，自 webchat-brain 并入）：零工具会话不发 fence-json 协议提示，
+  // 内容原样返回（连剥离都不做——无工具可调，围栏就是普通文本）。
+  it('零工具路径：不发协议提示、内容原样返回（N1）', async () => {
+    const t = fakeTransport([
+      [{ content: '示例：\n```tool_call\n{"tool":"anything"}\n```\n完毕' }],
+    ])
+    const r = await runAgentTurn({ messages: baseMsgs, tools: [], transport: t, config: cfg })
+    expect(t.prompts).toHaveLength(1)
+    expect(t.prompts[0]).not.toContain('```tool_call') // 协议提示未注入
+    expect(r.content).toContain('```tool_call') // 内容原样，未剥离
+    expect(r.toolCall).toBeUndefined()
   })
   it('纯文本回答无 toolCall', async () => {
     const t = fakeTransport([[{ reasoning: '想一下' }, { content: '答案是 42' }]])

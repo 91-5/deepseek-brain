@@ -51,3 +51,9 @@ export declare function runAgentTurn(opts: {
     /** 可选的替换点；不传则全部走与 v0.1 一致的默认路径 */
     deps?: PlannerDeps;
 }): Promise<TurnResult>;
+/**
+ * 移除 content 中所有「解析不出合法工具调用」的 ```tool_call 围栏块。
+ * 与 parser.ts 的 FENCE_RE/tryParseLoose 同口径：tool 名不在目录、JSON 非法、
+ * arguments 非对象，都算未解析。返回剥除后的文本（前后空白收拢）。
+ */
+export declare function stripUnresolvedFences(content: string, tools: ToolSpec[]): string;

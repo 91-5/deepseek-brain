@@ -1,6 +1,7 @@
 node_modules/
 logs/
 .chrome-profile/
+.chrome-profile-*/
 .sessions.json
 tmp/
 *.tgz

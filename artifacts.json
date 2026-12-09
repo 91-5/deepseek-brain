@@ -73,5 +73,24 @@
   "DSB-20261024-012": [
     "CHANGELOG.md",
     "artifacts.json"
+  ],
+  "DSB-20261209-013": [
+    "src/sites.ts",
+    "src/transports/dom-web.ts",
+    "src/core/planner.ts",
+    "src/index.ts",
+    "src/cli.ts",
+    "src/cli-args.ts",
+    "src/config.ts",
+    "src/server/http.ts",
+    "scripts/start-shim.cmd",
+    "tests/core-planner.test.ts",
+    "tests/cli-args.test.ts",
+    "tests/pack.test.ts",
+    "package.json",
+    "README.md",
+    "CHANGELOG.md",
+    ".gitignore",
+    "artifacts.json"
   ]
 }

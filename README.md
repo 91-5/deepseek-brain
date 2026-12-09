@@ -6,6 +6,25 @@
 
 把 DeepSeek 网页版包装成一个本地 OpenAI 兼容 HTTP API，让任意 agent（OpenCode、Cline、aider……）把它当成一个 subagent 大脑来用。
 
+## 四脑统一（v0.3.0）
+
+自 v0.3.0 起，本项目把 webchat-brain 的多站架构并入，一个 shim 统一四个网页大脑：
+
+| `--site` | 站点 | 端口 | model id | 定位 |
+|---|---|---|---|---|
+| `deepseek`（默认） | chat.deepseek.com | 8790 | `deepseek-web-brain` | 工程主力脑（原生 transport） |
+| `grok` | grok.com | 8792 | `grok-web-brain` | 搜索脑（网页搜索全权） |
+| `chatgpt` | chatgpt.com | 8793 | `gpt-web-brain` | 第二意见脑（免费账号，低频） |
+| `doubao` | www.doubao.com | 8794 | `doubao-web-brain` | 中文/多模态脑（**只用「新对话」，禁「新工作任务」**——后者付费） |
+
+```bash
+deepseek-brain --site grok serve        # 启动 Grok 脑（8792）
+deepseek-brain --site chatgpt login     # 只走 ChatGPT 登录流程
+scripts\start-shim.cmd doubao           # 幂等拉起豆包脑（无参 = deepseek）
+```
+
+各站 Chrome profile 独立（`.chrome-profile` / `.chrome-profile-{grok,chatgpt,doubao}`），登录态互不共享；transport 按站分派——deepseek 走 `deepseek-web.ts` 原生管道，其余三站走站点无关的 `dom-web.ts`（站点差异全部收在 `src/sites.ts` 配置表，改版时修表即可）。三站的 ToS 风险与 DeepSeek 相同：自动化驱动网页版可能违反对应站点服务条款，账号风险自负。
+
 ## 平台支持（按验证程度分级，别只看标题）
 
 **Windows 已实测；Linux/macOS 代码路径存在但未验证。** 请按下面三档读，越往下验证越薄：

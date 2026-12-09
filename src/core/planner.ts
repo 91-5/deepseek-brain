@@ -72,8 +72,11 @@ function toolNameMap(messages: OpenAIMessage[]): Map<string, string> {
 
 /** delta 只取 user/tool 消息：assistant 的历史动作网页会话里模型自己已见过 */
 function buildPrompt(delta: OpenAIMessage[], tools: ToolSpec[], withFixHint: boolean, toolMaxChars: number, toolNames: Map<string, string>): string {
-  const sys = buildSystemPrompt(tools)
-  const parts = [sys]
+  const parts: string[] = []
+  // webchat-brain 变更：纯聊天（无工具）不发 fence-json 协议提示。
+  // dp 的网页模型见到协议提示仍答文本；豆包/Grok 会把样例 tool_call 块复述进回答，
+  // 触发 planner 的 FENCE_OPEN 误判 → 重试 → format_give_up。无工具 = 无协议可言。
+  if (tools.length > 0) parts.push(buildSystemPrompt(tools))
   for (const m of delta) {
     if (m.role === 'tool') {
       const name = toolNames.get(m.tool_call_id ?? '') ?? m.tool_call_id ?? 'unknown'
@@ -163,6 +166,14 @@ export async function runAgentTurn(opts: {
       if (chunk.content) content += chunk.content
       usageTokens += Math.ceil(((chunk.reasoning ?? '') + (chunk.content ?? '')).length / 2)
     }
+
+    // webchat-brain（N1）：零工具路径直接返回——FENCE_OPEN 判定与 FIX_HINT 重试
+    // 对「无工具可调」的会话没有意义，只会把模型逼出 FormatGiveUpError → 502。
+    if (tools.length === 0) {
+      sessions.set(key, { chatSessionId: transport.lastChatSessionId(), sentCount: messages.length })
+      return { content, reasoning, usageTokens }
+    }
+
     const parsed = parseModelOutput(content, tools)
     if (parsed.kind === 'tool_call') {
       const tc: ToolCall = { id: `call_${Date.now().toString(36)}`, name: parsed.tool, arguments: parsed.arguments }
@@ -170,11 +181,52 @@ export async function runAgentTurn(opts: {
       const visible = content.replace(parsed.raw, '').trim()
       return { content: visible || '（调用工具）', reasoning, toolCall: tc, usageTokens }
     }
-    if (!content.includes(FENCE_OPEN)) {
+    /**
+     * webchat-brain（N2）：剥掉「未解析」的 tool_call 围栏再判格式错误。
+     * parseModelOutput 对 tool 名不在目录里 / JSON 破损的围栏一律静默跳过，
+     * 但原样留在 content 里——planner 的 FENCE_OPEN 判定把它们当格式错误，
+     * FIX_HINT 重试只会让模型再复述一遍，最终 format_give_up。
+     * 实测场景：豆包/Grok 把协议提示里的**样例块**复述进回答（tool 名是占位符，
+     * 永远不在目录里）。剥掉后样例噪声与真实工具调用互不干扰。
+     */
+    const cleaned = stripUnresolvedFences(content, tools)
+    if (!cleaned.includes(FENCE_OPEN)) {
       sessions.set(key, { chatSessionId: transport.lastChatSessionId(), sentCount: messages.length })
-      return { content, reasoning, usageTokens }
+      return { content: cleaned, reasoning, usageTokens }
     }
     if (attempt === config.maxFormatRetries) break
   }
   throw new FormatGiveUpError()
+}
+
+/**
+ * 移除 content 中所有「解析不出合法工具调用」的 ```tool_call 围栏块。
+ * 与 parser.ts 的 FENCE_RE/tryParseLoose 同口径：tool 名不在目录、JSON 非法、
+ * arguments 非对象，都算未解析。返回剥除后的文本（前后空白收拢）。
+ */
+export function stripUnresolvedFences(content: string, tools: ToolSpec[]): string {
+  const names = new Set(tools.map(t => t.name))
+  const fenceRe = /```tool_call\s*\n([\s\S]*?)```/g
+  return content.replace(fenceRe, (block, body: string) => {
+    // 尝试按 parser 同款逻辑提取首个平衡 JSON 对象
+    const start = body.indexOf('{')
+    if (start === -1) return ''
+    let depth = 0, inStr = false, esc = false, end = -1
+    for (let i = start; i < body.length; i++) {
+      const ch = body[i]
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue }
+      if (ch === '"') inStr = true
+      else if (ch === '{') depth++
+      else if (ch === '}') { depth--; if (depth === 0) { end = i; break } }
+    }
+    if (end === -1) return ''
+    try {
+      const obj = JSON.parse(body.slice(start, end + 1)) as { tool?: unknown; arguments?: unknown }
+      const tool = String(obj.tool ?? '')
+      if (names.has(tool) && obj.arguments && typeof obj.arguments === 'object' && !Array.isArray(obj.arguments)) {
+        return block // 合法工具调用，保留（parseModelOutput 会接手）
+      }
+    } catch { /* 非法 JSON → 剥除 */ }
+    return ''
+  }).replace(/\n{3,}/g, '\n\n').trim()
 }

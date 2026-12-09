@@ -4,6 +4,33 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **四脑统一：Grok / 豆包 / ChatGPT 并入 deepseek-brain**（DSB-20261209-013，合并自
+  webchat-brain v0.1.0）。`deepseek-brain` 从单站 shim 升级为四站统一 shim：
+  `--site deepseek|grok|chatgpt|doubao` 选站，默认 deepseek（8790）——老调用方式
+  （无 `--site`、`start-shim.cmd` 裸调）行为不变。站点表在 `src/sites.ts`：
+  端口（8790/8792/8793/8794）、Chrome profile（`.chrome-profile` /
+  `.chrome-profile-{grok,chatgpt,doubao}`）、CDP 调试端口（9222-9225）、全部
+  DOM 选择器按站配置。
+  - **transport 按站分派**：deepseek 继续走 `deepseek-web.ts` 原生管道（登录态、
+    SSE 完成判据、`selectors.json` 全部原样），grok/chatgpt/doubao 走站点无关的
+    `dom-web.ts` 管道（选择器驱动，差异全收在站点表）。
+  - **上游改版适配（2026-12-09 实测，均经 CDP 活体诊断）**：① chatgpt.com octane——composer `form[data-chatgpt-composer]` ProseMirror、发送键 form 内 `type="submit"`、助手回复 `[data-markdown-text-style="assistant-message"]`（上游删除 `data-message-author-role` 老标记）；② doubao composer 容器 testid `chat-input` → `chat_input_input`（外层容器 `chat_input`、ProseMirror tiptap 不变；发送键 `chat_input_send_button` 实测未变，选择器新旧双形态兼容）。
+  - **行为变更（planner，随并入带进）**：① 零工具会话直接返回模型文本，不再走
+    fence-json 协议提示与格式重试；② 「解析不出合法工具调用」的围栏块先剥离
+    再判格式错误（`stripUnresolvedFences`），豆包/Grok 复述样例噪声不再触发
+    FormatGiveUpError→502。deepseek 主力路径默认受 ① 影响（无工具时跳过协议
+    提示），带工具路径行为不变。
+  - **默认超时 240s/300s → 600s/600s**（sir 2026-12-08 指令：深度思考常超 4 分钟）；
+    `scripts/start-shim.cmd` 的 `TIMEOUT_MS`/`THINKING_TIMEOUT_MS` 注入保留。
+  - `/v1/models` 与响应回显的 model id 按站切换（`deepseek-web-brain` /
+    `grok-web-brain` / `gpt-web-brain` / `doubao-web-brain`）。
+  - 来源与边界：webchat-brain 仓库（https://github.com/91-5/webchat-brain）保留作
+    历史存档；豆包只用「新对话」（免费）、禁「新工作任务」（付费）；ChatGPT
+    免费账号低频使用。四站选择器均可能随上游改版失效——失效时 dom-web 抛
+    `ui_changed` + DOM dump，修 `src/sites.ts` 即可。
+
 ### 修复
 
 - **`gate.py` 恢复 PASS**（DSB-20261024-012）。自 2026-10-02 起 `gate.py` 持续报

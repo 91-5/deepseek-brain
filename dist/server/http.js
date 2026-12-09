@@ -44,6 +44,9 @@ function toInternal(req) {
 // transport 由 index.ts 注入（避免循环依赖）
 let transportGetter = () => { throw new Error('transport not initialized'); };
 export function setTransportGetter(fn) { transportGetter = fn; }
+// 对外 model id 由 index.ts 按站点注入（/v1/models 与响应体回显用）；默认值保持 dp 单站时代的回显不变
+let modelIdGetter = () => 'deepseek-web-brain';
+export function setModelIdGetter(fn) { modelIdGetter = fn; }
 export function createHttpServer(config) {
     return http.createServer(async (req, res) => {
         // 客户端断连（OpenCode 取消/切会话）时 write 会 EPIPE、body 读取会报错——无监听会炸整个进程
@@ -73,7 +76,7 @@ export function createHttpServer(config) {
         }
         if (req.method === 'GET' && url.pathname === '/v1/models') {
             res.writeHead(200, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ object: 'list', data: [{ id: 'deepseek-web-brain', object: 'model', created: 0, owned_by: 'deepseek-brain' }] }));
+            res.end(JSON.stringify({ object: 'list', data: [{ id: modelIdGetter(), object: 'model', created: 0, owned_by: 'deepseek-brain' }] }));
             return;
         }
         if (req.method !== 'POST' || url.pathname !== '/v1/chat/completions') {

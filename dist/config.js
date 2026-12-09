@@ -1,8 +1,9 @@
 const DEFAULTS = {
     port: 8790,
     thinking: true,
-    timeoutMs: 240000,
-    thinkingTimeoutMs: 300000,
+    // sir 2026-12-08 指令：大脑深度思考常超 4 分钟，等待调长到 10 分钟（覆盖旧 dp 默认 4min/5min）
+    timeoutMs: 600000,
+    thinkingTimeoutMs: 600000,
     sendClickSettleMs: 8000,
     maxFormatRetries: 2,
     compactTokenThreshold: 40000,
