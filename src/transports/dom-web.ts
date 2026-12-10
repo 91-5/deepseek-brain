@@ -122,11 +122,15 @@ export function createDomBridge(config: AppConfig, site: SiteConfig): DomBridge 
 
   /** 循环等 composer：冷启动水合 + CF 偶发重验都会吞掉固定预算（DSB-20261210-001：
    *  grok 冷启水合实测 ~75s > 45s 固定预算 → 首发 502）。采样 2s 一次，决策抽在
-   *  composer-wait.ts（纯函数可单测）：CF 挑战/慢水合自适应延长（总上限 150s），
-   *  延长窗口内只安静轮询——**绝不重导航**，避免在挑战会话上反复 goto 拉长挑战。 */
+   *  composer-wait.ts（纯函数可单测）：CF 挑战/慢水合各一次性顺延，总上限是从
+   *  等待起点起算的硬墙 startedAt+150s（R1 评审 B1：持久 CF 挑战页必须有界，
+   *  否则会永久堵死 genTail 串行队列），延长窗口内只安静轮询——**绝不重导航**，
+   *  避免在挑战会话上反复 goto 拉长挑战。 */
   async function waitForComposer(budgetMs: number): Promise<void> {
     if (!page) throw new Error('page not ready')
-    let deadline = Date.now() + budgetMs
+    const startedAt = Date.now()
+    let deadline = startedAt + budgetMs
+    let cfExtended = false
     let hydrationExtended = false
     let lastTitle = ''
     for (;;) {
@@ -138,18 +142,24 @@ export function createDomBridge(config: AppConfig, site: SiteConfig): DomBridge 
       lastTitle = state.title
       const step = composerWaitStep({
         now: Date.now(),
+        startedAt,
         deadline,
         title: state.title,
         readyState: state.readyState,
         hasComposer: state.hasComposer,
+        cfExtended,
         hydrationExtended,
       })
       if (step.done) return
       if (step.reason === 'cf-challenge-extend') debugLog('composer wait extended: cloudflare challenge in progress')
       if (step.reason === 'hydration-extend') debugLog('composer wait extended: slow hydration, no challenge')
+      cfExtended = step.cfExtended
       hydrationExtended = step.hydrationExtended
       deadline = step.deadline
-      if (step.reason === 'timeout') throw new Error(`composer not ready within ${budgetMs}ms (title: ${lastTitle})`)
+      if (step.reason === 'timeout') {
+        // R1 评审 AD1：报实际等待时长而非原始 budgetMs——自适应顺延后两者可能差数倍
+        throw new Error(`composer not ready within ${Date.now() - startedAt}ms (title: ${lastTitle})`)
+      }
       await new Promise<void>(r => setTimeout(r, 2000))
     }
   }

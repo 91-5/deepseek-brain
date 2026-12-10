@@ -7,7 +7,7 @@ import {
   COMPOSER_WAIT_TOTAL_CAP_MS,
 } from '../src/transports/composer-wait.js'
 
-const BASE = { now: 100_000, deadline: 145_000, title: 'Grok', readyState: 'complete', hasComposer: false, hydrationExtended: false }
+const BASE = { now: 100_000, startedAt: 100_000, deadline: 145_000, title: 'Grok', readyState: 'complete', hasComposer: false, cfExtended: false, hydrationExtended: false }
 
 describe('composerWaitStep (DSB-20261210-001)', () => {
   it('命中 composer 即完成——即使超预算、即使 title 是挑战页', () => {
@@ -80,5 +80,42 @@ describe('composerWaitStep (DSB-20261210-001)', () => {
     expect(CF_TITLE_RE.test('Verify you are human')).toBe(true)
     expect(CF_TITLE_RE.test('Grok')).toBe(false)
     expect(CF_TITLE_RE.test('ChatGPT - New chat')).toBe(false)
+  })
+
+  // ── R1 评审 B1/C2 回归组：CF 持续态必须有界 ──────────────────────────
+
+  it('CF 持续态：有界终止——deadline 永不越过 startedAt+CAP 硬墙，最终走 timeout 分支', () => {
+    const wall = BASE.startedAt + COMPOSER_WAIT_TOTAL_CAP_MS
+    let s = { ...BASE, title: '请稍候…', cfExtended: false }
+    let r = composerWaitStep(s)
+    let polls = 0
+    while (r.reason !== 'timeout') {
+      expect(r.deadline).toBeLessThanOrEqual(wall)
+      polls++
+      expect(polls).toBeLessThan(200) // 200 拍 = 400s ≫ CAP，防死循环回归
+      s = { ...s, now: s.now + 2000, deadline: r.deadline, cfExtended: r.cfExtended, hydrationExtended: r.hydrationExtended }
+      r = composerWaitStep(s)
+    }
+    expect(r.reason).toBe('timeout')
+    expect(s.now).toBeLessThanOrEqual(wall)
+  })
+
+  it('CF 晚到（预算已尽才出现）：仍一次性顺延，但被 startedAt+CAP 硬墙封顶', () => {
+    const r = composerWaitStep({ ...BASE, now: BASE.startedAt + 140_000, deadline: BASE.startedAt + 45_000, title: 'Just a moment' })
+    expect(r.reason).toBe('cf-challenge-extend')
+    expect(r.deadline).toBe(BASE.startedAt + COMPOSER_WAIT_TOTAL_CAP_MS)
+    expect(r.cfExtended).toBe(true)
+  })
+
+  it('CF 已顺延过且预算尽：直接 timeout——水合分支不得接住 CF 态', () => {
+    const r = composerWaitStep({ ...BASE, now: 200_000, deadline: 190_000, cfExtended: true, title: '请稍候…' })
+    expect(r.reason).toBe('timeout')
+  })
+
+  it('CF 顺延窗口内（cfExtended=true 且未到 deadline）：继续安静轮询，标志保持', () => {
+    const r = composerWaitStep({ ...BASE, cfExtended: true, title: '请稍候…' })
+    expect(r.reason).toBe('keep-polling')
+    expect(r.cfExtended).toBe(true)
+    expect(r.deadline).toBe(BASE.deadline)
   })
 })

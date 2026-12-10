@@ -45,6 +45,10 @@
   E2E：杀 Chrome 冷启首发 **200 @ 53.2s**（修复前同场景 502 @ 55.3s）。
   另：`vitest.config.ts` 排除 `tests/.freeze-snap/**`（deepfreeze 快照副本相对
   导入断裂，混入会使 27 个测试文件收集失败）。
+  R1 评审 FAIL（B1：CF 分支顺延无总上限）返工（2026-12-10 R2）：CF 与水合改为
+  各一次性顺延，总上限改为从等待起点起算的 **150s 硬墙**（任何顺延不得把
+  deadline 推过 startedAt+CAP）——持久 CF 挑战页下等待必有界；超时错误信息
+  改报实际等待时长（原报固定 budgetMs 会误导排障）。
 - **doubao 答案抓到用户回显（MiniMax AD1 预警的现实复现）**（DSB-20261210-001）。
   CDP 活体取证：`message_text_content` 的祖先链——用户消息 =
   `message_content ← send_message`，assistant 回复 = `message_content ←
