@@ -137,7 +137,12 @@ export const SITES: Record<string, SiteConfig> = {
     composerSelector: '[data-testid="chat_input_input"] [contenteditable="true"], [data-testid="chat-input"] [contenteditable="true"]',
     sendSelector: '[data-testid="chat_input_send_button"]',
     stopSelector: '[data-testid="chat_input_send_button_running"]',
-    assistantSelector: '[data-testid="message_text_content"]',
+    // DSB-20261210-001：assistantSelector/doneScript 必须限定 receive_message——
+    // 裸 message_text_content 会命中用户消息（send_message 分支），长 prompt 下
+    // 文档序最后的命中节点是用户回显 → API 返回 prompt 原文（AD1 复现）。
+    // CDP 活体确认（2026-12-10）：用户消息 = message_content←send_message 分支，
+    // assistant 回复 = message_content←receive_message 分支；message_content 不区分角色。
+    assistantSelector: '[data-testid="receive_message"] [data-testid="message_text_content"]',
     // sir 铁律（2026-12-07）：豆包只用「新对话」（免费），禁用「新工作任务」（付费）
     newChatScript: `(() => {
       const b = document.querySelector('[data-testid="create_conversation_button"]');
@@ -145,7 +150,7 @@ export const SITES: Record<string, SiteConfig> = {
       return false;
     })()`,
     doneScript: `(() => {
-      const msgs = document.querySelectorAll('[data-testid="message_text_content"]');
+      const msgs = document.querySelectorAll('[data-testid="receive_message"] [data-testid="message_text_content"]');
       if (!msgs.length) return false;
       const last = msgs[msgs.length - 1];
       const hasText = (last.innerText || '').trim().length > 0;

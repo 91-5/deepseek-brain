@@ -33,6 +33,29 @@
 
 ### 修复
 
+- **grok 冷启动首调 502（composer 固定预算 < 实际水合时长）**（DSB-20261210-001）。
+  观察器定量的实测：grok.com 冷启水合 ~75s 才渲染输入框，而 `waitForComposer`
+  固定预算 45s → 隔几小时的首次调用几乎注定 `composer not ready` 502；失败路径
+  （newchat-failed → openHome 重 goto）在 Cloudflare 挑战会话上反复导航，反而拉长
+  挑战（12-09 深夜三连败 dump 实录）。修复：等待决策抽为纯函数
+  `src/transports/composer-wait.ts`（`composerWaitStep`）——CF 挑战顺延 +90s、
+  慢水合一次性顺延 +60s、总上限 150s、绝不缩短调用方更长预算；`dom-web.ts`
+  `waitForComposer` 改 2s 轮询 + 该决策，延长窗口只安静轮询不重导航；
+  `newChat`/`resume`/`typePrompt` 的裸 `waitForSelector` 统一走该通道。
+  E2E：杀 Chrome 冷启首发 **200 @ 53.2s**（修复前同场景 502 @ 55.3s）。
+  另：`vitest.config.ts` 排除 `tests/.freeze-snap/**`（deepfreeze 快照副本相对
+  导入断裂，混入会使 27 个测试文件收集失败）。
+- **doubao 答案抓到用户回显（MiniMax AD1 预警的现实复现）**（DSB-20261210-001）。
+  CDP 活体取证：`message_text_content` 的祖先链——用户消息 =
+  `message_content ← send_message`，assistant 回复 = `message_content ←
+  receive_message`；`message_content` 不区分角色，稳定边界是
+  `receive_message`/`send_message`。原 `assistantSelector` 为裸
+  `[data-testid="message_text_content"]`，长 prompt 下文档序最后的命中节点是
+  用户气泡 → API 返回 prompt 原文。修复：`assistantSelector` 与 `doneScript`
+  的查询均收紧为 `[data-testid="receive_message"] [data-testid="message_text_content"]`。
+  E2E：长 prompt 场景 API 直出正确答案（不再需要 CDP 旁路捞回）。
+  新增 `tests/doubao-selector.test.ts` 回归护栏。
+
 - **`gate.py` 恢复 PASS**（DSB-20261024-012）。自 2026-10-02 起 `gate.py` 持续报
   `GATE: FAIL (2 violations)`，根因是两份 **Ximo 时代方案评审轮**的 FAIL verdict
   （`XJ-20261002-001/002`，审的是卡 `DSB-20261002-001` 的方案轮，实现未开始）仍留在

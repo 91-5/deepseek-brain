@@ -17,6 +17,7 @@ import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { resolveChromeExecutable, chromeNotFoundMessage, chromeCandidates } from './chrome-detect.js';
 import { DEFAULT_SESSIONS_FILE, loadSessionSnapshot, } from '../core/session/store.js';
+import { composerWaitStep } from './composer-wait.js';
 const POLL_INTERVAL_MS = 500;
 /** done 为真后仍要求文本连续两拍无增长，防「停止按钮刚消失、尾部还在补渲染」的早截断 */
 const SETTLE_POLLS = 2;
@@ -108,22 +109,43 @@ export function createDomBridge(config, site) {
         }
         launching = null;
     }
-    /** 循环等 composer：冷启动水合 + CF 偶发重验都会吞掉单次 waitForSelector 的窗口 */
+    /** 循环等 composer：冷启动水合 + CF 偶发重验都会吞掉固定预算（DSB-20261210-001：
+     *  grok 冷启水合实测 ~75s > 45s 固定预算 → 首发 502）。采样 2s 一次，决策抽在
+     *  composer-wait.ts（纯函数可单测）：CF 挑战/慢水合自适应延长（总上限 150s），
+     *  延长窗口内只安静轮询——**绝不重导航**，避免在挑战会话上反复 goto 拉长挑战。 */
     async function waitForComposer(budgetMs) {
         if (!page)
             throw new Error('page not ready');
-        const deadline = Date.now() + budgetMs;
+        let deadline = Date.now() + budgetMs;
+        let hydrationExtended = false;
         let lastTitle = '';
-        while (Date.now() < deadline) {
-            const ok = await page.waitForSelector(site.composerSelector, { timeout: 8000 })
-                .then(() => true).catch(() => false);
-            if (ok)
+        for (;;) {
+            const state = await page.evaluate((sel) => ({
+                hasComposer: !!document.querySelector(sel),
+                title: document.title,
+                readyState: document.readyState,
+            }), site.composerSelector).catch(() => ({ hasComposer: false, title: '', readyState: 'loading' }));
+            lastTitle = state.title;
+            const step = composerWaitStep({
+                now: Date.now(),
+                deadline,
+                title: state.title,
+                readyState: state.readyState,
+                hasComposer: state.hasComposer,
+                hydrationExtended,
+            });
+            if (step.done)
                 return;
-            lastTitle = await page.title().catch(() => '');
-            if (/请稍候|Just a moment/i.test(lastTitle))
-                debugLog('cloudflare challenge during composer wait, keep polling');
+            if (step.reason === 'cf-challenge-extend')
+                debugLog('composer wait extended: cloudflare challenge in progress');
+            if (step.reason === 'hydration-extend')
+                debugLog('composer wait extended: slow hydration, no challenge');
+            hydrationExtended = step.hydrationExtended;
+            deadline = step.deadline;
+            if (step.reason === 'timeout')
+                throw new Error(`composer not ready within ${budgetMs}ms (title: ${lastTitle})`);
+            await new Promise(r => setTimeout(r, 2000));
         }
-        throw new Error(`composer not ready within ${budgetMs}ms (title: ${lastTitle})`);
     }
     async function openHome() {
         if (!browser)
@@ -171,7 +193,7 @@ export function createDomBridge(config, site) {
             }, site.newChatScript);
             if (!triggered)
                 await page.goto(site.chatUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForSelector(site.composerSelector, { timeout: 20000 });
+            await waitForComposer(20000);
             conversationUrl = null;
             debugLog('new chat opened');
         }
@@ -186,7 +208,7 @@ export function createDomBridge(config, site) {
             return false;
         try {
             await page.goto(conversationUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForSelector(site.composerSelector, { timeout: 20000 });
+            await waitForComposer(30000);
             debugLog(`resumed conversation ${conversationUrl}`);
             return true;
         }
@@ -201,7 +223,7 @@ export function createDomBridge(config, site) {
     async function typePrompt(text) {
         if (!page)
             throw new Error('page not ready');
-        await page.waitForSelector(site.composerSelector, { timeout: 15000 });
+        await waitForComposer(15000);
         const kind = await page.evaluate((sel) => {
             const el = document.querySelector(sel);
             if (!el)

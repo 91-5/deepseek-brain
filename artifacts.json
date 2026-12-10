@@ -92,5 +92,15 @@
     "CHANGELOG.md",
     ".gitignore",
     "artifacts.json"
+  ],
+  "DSB-20261210-001": [
+    "src/transports/composer-wait.ts",
+    "src/transports/dom-web.ts",
+    "src/sites.ts",
+    "vitest.config.ts",
+    "tests/composer-wait.test.ts",
+    "tests/doubao-selector.test.ts",
+    "CHANGELOG.md",
+    "artifacts.json"
   ]
 }
