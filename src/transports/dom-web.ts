@@ -25,6 +25,7 @@ import {
   loadSessionSnapshot,
 } from '../core/session/store.js'
 import { composerWaitStep } from './composer-wait.js'
+import { answerSliceStart } from './answer-slice.js'
 
 const POLL_INTERVAL_MS = 500
 /** done 为真后仍要求文本连续两拍无增长，防「停止按钮刚消失、尾部还在补渲染」的早截断 */
@@ -391,6 +392,7 @@ export function createDomBridge(config: AppConfig, site: SiteConfig): DomBridge 
     const baseline = await readAssistantState()
     let sawNew = false
     let emittedInNode = 0
+    let lastSliceStart: number | null = null
 
     await typePrompt(req.prompt)
     await uploadImages(req.images ?? [])
@@ -413,15 +415,14 @@ export function createDomBridge(config: AppConfig, site: SiteConfig): DomBridge 
       if (count > baseline.count || lastText !== baseline.lastText) sawNew = true
 
       if (sawNew && count > 0) {
-        /**
-         * 增量切片不变量：emittedInNode =「本轮已从**当前回复区**yield 的字符数」。
-         * - 新节点模式（count > baseline.count）：回复区 = lastText 全体，起点 0；
-         * - 原节点模式（count == baseline.count）：回复区 = lastText 去掉基线前缀
-         *   （站点把新回复流进上一轮的同一节点，旧文本还挂在前面）。
-         * baseline.lastText.length 作为原节点模式下的起点**只在文本单调追加时成立**；
-         * 若站点改写前缀（罕见），slice 起点错位但不会复述旧答案——错位方向安全。
-         */
-        const startAt = count > baseline.count ? 0 : baseline.lastText.length
+        // 增量切片起点（DSB-20261214-001）：抽为纯函数 answerSliceStart——
+        // 同节点被**新的短答整体替换**时（lastText 不再以 baselineText 为前缀）
+        // 必须从 0 重切；原逻辑一律从 baseline 长度起切，available 变负 →
+        // 整段回复被吞成空串（豆包长答后紧跟短答实测复现）。
+        // 切片起点切换时重置已吐字数，避免用旧口径跳过新答开头。
+        const startAt = answerSliceStart(baseline.count, count, baseline.lastText, lastText)
+        if (lastSliceStart !== null && startAt !== lastSliceStart) emittedInNode = 0
+        lastSliceStart = startAt
         const available = lastText.length - startAt
         if (available > emittedInNode) {
           yield { content: lastText.slice(startAt + emittedInNode) }

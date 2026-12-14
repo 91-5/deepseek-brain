@@ -102,5 +102,12 @@
     "tests/doubao-selector.test.ts",
     "CHANGELOG.md",
     "artifacts.json"
+  ],
+  "DSB-20261214-001": [
+    "src/transports/answer-slice.ts",
+    "src/transports/dom-web.ts",
+    "tests/answer-slice.test.ts",
+    "CHANGELOG.md",
+    "artifacts.json"
   ]
 }
