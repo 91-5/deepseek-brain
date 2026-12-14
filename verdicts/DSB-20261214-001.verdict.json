@@ -1,0 +1,89 @@
+{
+  "id": "DSB-20261214-001",
+  "card_id": "DSB-20261214-001",
+  "card": "deepseek-brain",
+  "card_path": "D:\\15812\\Documents\\deepseek-brain\\.tasks\\DSB-20261214-001.md",
+  "card_hash": "5DF1644A",
+  "artifact": "D:\\15812\\Documents\\deepseek-brain\\",
+  "scope": "card DSB-20261214-001 + git diff 23f95f8..122e89b (9 files, +170/-18, reviewed commit 122e89b); read-only review, no repository file was modified",
+  "round": 1,
+  "verdict": "PASS",
+  "blockers": 0,
+  "conditions": 0,
+  "advisories": 4,
+  "independent": true,
+  "verifier": "minimax-code",
+  "card_level": "non-P0",
+  "emergency_substitute": true,
+  "substitute_reason": "AgnesCode 通道不可用，§4.5 单点降级延续；sir 2026-12-14 授权测试中发现真 bug 即修；AgnesCode 恢复后按 §4.5 默认补审（pending，非豁免）",
+  "residual_status": "AgnesCode 补审 pending（非免审）。",
+  "cross_check": "非 P0 且评审员与作者异模型 → §5.6 ② 异模型 cross-check 非强制，无需豁免形态",
+  "field_shape_note": "blockers/conditions/advisories 采用整数计数（与本仓前两轮同形；派发单要求 blockers 为数组，但门禁 gate.py 的契约要求 blockers 为整数，PASS 时须为 0），明细见 blocker_list / advisory_list。",
+  "model_provenance": {
+    "reviewer_model": "MiniMax Code / MiniMax-M3.1-Flash (MiniMax Code desktop runtime)",
+    "author_model": "xhx-glm-5-3-flash (OpenCode implementation body, provider agg)",
+    "same_source": false,
+    "reviewed_at": "2026-12-14T22:46:00+08:00"
+  },
+  "dispatch_ref": {
+    "path": "D:\\15812\\mo brain\\review\\minimax\\DSB-REVIEW-REQUEST-MINIMAX-20261214-001.md",
+    "hash": "4D47F6CC",
+    "hash_algorithm": "sha256-prefix-8 (sidecar convention; recomputed and matched)",
+    "sidecar": "D:\\15812\\mo brain\\review\\minimax\\dispatch.jsonl (本卡行: state=open, card_level=normal, author_model=xhx-glm-5-3-flash, dispatched_at=2026-12-14T22:09:06+08:00)",
+    "request_hash_verified": true
+  },
+  "started_at": "2026-12-14T22:34:00+08:00",
+  "finished_at": "2026-12-14T22:46:00+08:00",
+  "acceptance_items_status": {
+    "A1_build": "PASS（评审实跑 npm run build → exit 0）",
+    "A2_typecheck": "PASS（评审实跑 npx tsc -p tsconfig.json --noEmit → exit 0；npx tsc -p tsconfig.test.json --noEmit → exit 0）",
+    "A3_tests": "PASS（评审实跑 npx vitest run → 29 files passed + 1 skipped (30)；268 passed / 0 failed / 1 skipped (269)，与卡面 262 存量 + 6 新增 = 268 一致）",
+    "A4_doubao_e2e": "PASS（评审独立复跑：把 tmp/brain-upgrade-test 逐文件复制到仓库外工作区（不覆盖作者证据），重启豆包 shim 载新 dist（SEND_SETTLE_MS=8000），node run.cjs 1 10 doubao → DONE pass=10 fail=0；短答 49/59/59/63/69 字、长答 215/271/317/329/504 字，每条含对应 UPG-xx-DOUBAO 标记）",
+    "A5_guardrails": "PASS（评审复跑同批 results.jsonl 的 issues 全为空：answer_too_short / marker_missing / mojibake_in_answer / harness_leak / tool_markup_in_answer 五类计数均为 0）",
+    "A6_dist_consistency": "PASS（评审实跑 build 后 git status --short -- dist 为空、git diff --exit-code --stat -- dist exit 0 → 入库 dist 与源码重建字节一致；artifacts.json 全表无 dist 条目，重建不触 freshness 链）",
+    "A7_blast_radius": "PASS（git diff 23f95f8 --stat -- src/transports/deepseek-web.ts src/sites.ts selectors.json 无输出；本卡改动全集仅 9 文件：卡面 / CHANGELOG / artifacts.json / src/transports/answer-slice.ts / src/transports/dom-web.ts / tests/answer-slice.test.ts / dist 3）"
+  },
+  "fix_assessment": {
+    "root_cause_verified": "修复前证据可量化核对：tmp/brain-upgrade-test/results-phase3.jsonl 显示豆包 R1 chars=5（标记碎片）、R3/R5/R7 chars=0（空答）且 issues 含 answer_too_short + marker_missing；长问 R2/R4/R6/R8/R10 与 R9 正常通过 → 与卡面「长问题全过、短问题稳定返空」的描述逐位吻合；根因（同一 receive_message 节点被更短的新答整体替换 → 旧起点 baseline.lastText.length > 新文本长度 → available 为负 → 整段被吞）由代码与数据双向印证",
+    "logic_review": "answerSliceStart 三分支与派发单重点一致且正确：①count > baselineCount（新节点）→ 0；②同节点且 lastText.startsWith(baselineText)（真流式追加）→ baselineText.length；③其余（节点内容被替换 / 前缀改写）→ 0（整段视为新内容）。dom-web.ts 配套在切片起点切换时清零 emittedInNode（lastSliceStart 记账），避免用旧口径跳过新答开头——这正是修复前「短答被吞」的关键一环",
+    "duplication_risk_checked": "派发单重点 2/3 已核：起点切换清零会在「先按追加模式吐过一段尾巴、随后节点被整体替换」的二段式渲染下产生一次重复前缀（宁可重复也不静默丢字，作者已明示该取舍）；评审 10 轮复跑逐条做了「前 12 字在正文中重复出现」检测，dup_prefix 全部为 False → 实测无重复吐字",
+    "residual_not_closed": "多节点收割这一变体未被本卡覆盖（见 advisory_list AD1）：readAssistantState 只取最后一个匹配节点的文本；卡面自述的第二机制「标记被拆成独立节点 → 只 yield 标记尾巴（OUBAO）」在当前豆包 DOM 下未复现（10/10 完整答案），但结构上仍在"
+  },
+  "advisory_list": [
+    { "id": "AD1", "severity": "medium-low", "location": "src/transports/dom-web.ts:285-293（readAssistantState）+ :415-425（切片段）", "title": "「多节点收割」这一变体未被本卡覆盖：readAssistantState 只返回最后一个匹配节点的 innerText（count + lastText），若豆包把答案正文与 UPG 标记渲染成两个 message_text_content 节点，仍只会 yield 末节点（= 标记尾巴，即卡面自述的 OUBAO 症状）。本卡只闭合了「同节点被更短新答替换」这一机制。当前 10/10 完整答案、且 harness 的 answer_too_short + marker_missing 断言能捕获该症状，故不阻塞；建议后续卡把收割改为拼接新节点（或在 harness 增加「答案长度 ≈ 页面文本长度」断言）。" },
+    { "id": "AD2", "severity": "low", "location": "src/transports/dom-web.ts:418-424（emittedInNode 重置）", "title": "二段式渲染下可能出现一次重复前缀：节点先以追加形态出现（已 yield 一段尾巴）、随后被整体替换时起点切到 0 并清零 emittedInNode → 最终答案带一段重复开头。作者已明示「宁可重复也不静默丢字」的取舍（合理）；建议在 harness 补一条「答案无重复前缀 / 长度不超过页面文本长度 ×1.5」的断言，使该取舍可被回归捕获。" },
+    { "id": "AD3", "severity": "low", "location": "src/transports/dom-web.ts:419（lastSliceStart 记账）", "title": "若站点在渲染中让 lastText 在「以基线开头」与「不以基线开头」之间反复切换（React 重渲染回旧前缀等），每次切换都会清零 emittedInNode → 同一段文本可能被反复 yield，答案被放大。评审 10 轮未见该现象（长度与作者基线同量级）；建议后续卡在检测到一次「替换」后锁定本轮切片起点，或对累计 yield 长度设上限。" },
+    { "id": "AD4", "severity": "info", "location": "tmp/brain-upgrade-test/（修复前逐条答案文件）", "title": "证据留存小瑕疵（不影响本卡结论）：修复前的逐条答案文件 ans-R*.json 已被修复后那一轮覆盖（现内容是修复后答案），修复前仅保留 results-phase3.jsonl 里的 chars/verdict 指标（如 R1 chars=5、R3/R5/R7 chars=0）。建议后续卡归档修复前答案文件时与指标文件同批另存（如 ans-phase3/），便于逐条比对。" }
+  ],
+  "not_verified": [
+    "未在真实豆包 DOM 上构造「多节点（答案与标记分属不同 message_text_content）」场景——该场景需上游特定渲染，无法稳定制造；AD1 的判定基于代码路径审读 + 卡面自述根因",
+    "「追加→替换」二段式渲染与切片起点震荡（AD2/AD3）未构造出复现样本，仅做代码路径推导与 10 轮实测无异常的旁证",
+    "grok / chatgpt 两站本轮未复跑（本卡改动限于 dom-web 通用切片逻辑，作者在 results.jsonl 同期记录了 gpt 10/10 与 dp 结果；评审以豆包 10/10 为 E2E 证据）",
+    "多轮对话与进程重启 resume、多模态链路未复跑（本卡未触及）",
+    "dp 侧 toolmarkup 缺陷（tmp/brain-upgrade-test/bug-evidence-R01-dp-toolmarkup.json）为另一 bug，按派发单明确不在本卡范围，未评审",
+    "AgnesCode 补审 pending（非豁免）"
+  ],
+  "evidence": [
+    "model_provenance: 评审模型 MiniMax Code / MiniMax-M3.1-Flash（MiniMax Code 桌面运行时，模型标识取自本次会话 Environment）；作者模型 xhx-glm-5-3-flash（OpenCode 实现体，provider agg）；same_source=false；§4.5 单点降级延续，AgnesCode 补审 pending",
+    "dispatch_ref: D:\\15812\\mo brain\\review\\minimax\\DSB-REVIEW-REQUEST-MINIMAX-20261214-001.md（sha256 前 8 位 4D47F6CC，已复算一致）；sidecar dispatch.jsonl 本卡行 card_hash=5DF1644A（= 卡片文件 sha256 前 8 位，已复算一致）、state=open、card_level=normal",
+    "started_at: 2026-12-14T22:34:00+08:00（实际启读派发单与卡片的时间）",
+    "command: npm run build → exit 0（A1，评审实跑）",
+    "command: npx tsc -p tsconfig.json --noEmit → exit 0；npx tsc -p tsconfig.test.json --noEmit → exit 0（A2，评审实跑）",
+    "command: npx vitest run → 29 files passed + 1 skipped (30)；268 passed / 0 failed / 1 skipped (269)（A3，与卡面 262+6=268 一致；新增 tests/answer-slice.test.ts 6 例，实测条数与卡面相符）",
+    "command: build 后 git status --short -- dist 为空 + git diff --exit-code --stat -- dist exit 0 → 入库 dist 与源码重建字节一致（A6；artifacts.json 无 dist 条目，重建不触 freshness 链）",
+    "command: git diff 23f95f8 --stat -- src/transports/deepseek-web.ts src/sites.ts selectors.json → 无输出；git diff --name-only 23f95f8..122e89b 仅 9 文件（A7 零扰动）",
+    "e2e: node run.cjs 1 10 doubao（评审在仓库外工作区副本运行，新 dist、SEND_SETTLE_MS=8000、豆包 shim 重启加载新 dist）→ DONE pass=10 fail=0；R01 59字/R03 59字/R05 63字/R07 49字/R09 69字，R02 317字/R04 329字/R06 215字/R08 271字/R10 504字，每条含对应 UPG-xx-DOUBAO 标记（A4，独立复现作者结论）",
+    "e2e_guardrails: 评审复跑批次的 results.jsonl 中 issues 全为空 —— answer_too_short / marker_missing(context_truncated_or_polluted) / mojibake_in_answer / harness_leak:* / tool_markup_in_answer 五类计数均为 0（A5）",
+    "e2e_duplication_check: 评审对 10 条复跑答案逐条做「前 12 字在正文再次出现」检测，dup_prefix 全部 False，且各轮长度与作者基线同量级 → 实测未出现「重复吐字」（AD2 旁证）",
+    "evidence_audit: 修复前 tmp/brain-upgrade-test/results-phase3.jsonl 逐轮量化——豆包 R1 chars=5（标记碎片）、R3/R5/R7 chars=0（空答）、issues=answer_too_short+marker_missing；R2 257/R4 346/R6 205/R8 222/R9 70/R10 434 字通过 → 卡面「长问题全过、短问题稳定返空」的根因描述与数据逐位吻合",
+    "code_review: src/transports/answer-slice.ts:16-25 三分支（新节点→0；同节点且 startsWith→baselineText.length；其余→0）与派发单评审重点 1 完全一致；dom-web.ts:418-424 以 lastSliceStart 记账并在起点切换时清零 emittedInNode（评审重点 2 的核心）",
+    "code_review: readAssistantState（dom-web.ts:285-293）只取最后一个匹配节点的 innerText → 「答案与标记分属不同节点」时仍只收割末节点，该变体未被本卡闭合（AD1，代码路径判定）",
+    "boundary: 全程只读，未修改 deepseek-brain 仓库任何文件——评审把 tmp/brain-upgrade-test 逐文件复制到仓库外工作区后复跑，作者的 results.jsonl（5903 字节）与 ans-R*.json 均保持原样未覆盖；评审结束时 git status --short 仍仅有评审前即存在的两个未跟踪 scripts/watchdog.{cmd,ps1}，HEAD 仍为 122e89b；唯一环境级动作为停止并重新拉起豆包 shim 及其 Chrome（为让新 dist 生效并跑 E2E）",
+    "review_ref: D:\\15812\\mo brain\\review\\minimax\\DSB-20261214-001.review.md"
+  ],
+  "verdict_basis": "A1–A7 全部由评审独立复跑通过：build exit 0 且入库 dist 与源码重建字节一致、双 typecheck exit 0、vitest 268 passed/0 failed/1 skipped（与卡面一致）、豆包 10 轮长短交替 E2E 独立复现 10/10 PASS（短答 49–69 字、长答 215–504 字，全部带对应 UPG 标记，五类护栏计数全 0）、deepseek 与 sites 零扰动。根因判断与修复逻辑经代码与数据双向印证：修复前 phase3 数据精确呈现「长问全过、短问返空（R1 5 字碎片 / R3 R5 R7 空答）」，answerSliceStart 的三分支与 dom-web 的 emittedInNode 起点切换重置正是针对该机制的最小修复，且实测未出现派发单重点 2 所担心的重复吐字（10 轮 dup_prefix 全 False）。识别出 4 条不阻塞建议：AD1 多节点收割变体（卡面自述的第二机制）未被本卡覆盖、AD2 二段式渲染下可能一次重复前缀、AD3 切片起点震荡可能放大答案、AD4 修复前逐条答案文件被覆盖仅剩指标文件——四条均属残余健壮性/证据留存，不影响本卡既定缺陷的闭合。故判 PASS，blockers=0、conditions=0。",
+  "review_ref": "D:\\15812\\mo brain\\review\\minimax\\DSB-20261214-001.review.md",
+  "reviewer_verdict_file": "D:\\15812\\mo brain\\review\\verdicts\\DSB-20261214-001.minimax-code.verdict.json",
+  "orchestrator_note": "本文件 id 按派发单要求填 'DSB-20261214-001'。canonical 落位请命名为 DSB-20261214-001.verdict.json（id 与文件名 stem 一致，门禁不报 ID_MISMATCH）；若沿用 .minimax-code 文件名，请同步把 id 改为 'DSB-20261214-001.minimax-code'。",
+  "ts": "2026-12-14T14:46:00Z"
+}
